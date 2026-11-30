@@ -1,5 +1,13 @@
 [
   {
+    "slug": "hidar-zion",
+    "kind": "essay",
+    "title": {
+      "am": "ኅዳር ጽዮን",
+      "en": "Hidar Zion"
+    }
+  },
+  {
     "slug": "if-there-were-new-god",
     "kind": "poem",
     "title": {

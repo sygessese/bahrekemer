@@ -346,6 +346,11 @@ html[data-read="both"] .bi-head { margin-top: 1.5rem; }
 .prose > :first-child { margin-top: 0; }
 .prose blockquote { margin: 1.5em 0; padding: 0; color: var(--ink-2); }
 .prose strong { font-weight: 700; }
+/* a picture inside a writing (one figure for both languages; its caption switches with the reading language) */
+.prose figure.wfig { max-width: var(--prose, 44rem); margin: 2.5em auto; text-align: center; }
+.prose figure.wfig img { display: block; margin: 0 auto; width: auto; height: auto; max-width: 100%; max-height: min(80vh, 46rem); }
+.prose figure.wfig figcaption { margin: .85em auto 0; max-width: 36rem; font-size: .92em; line-height: 1.6; color: var(--ink-2); }
+html[data-read="both"] .prose figure.wfig { max-width: 44rem; }
 .article p:not(.continued) { hyphens: manual; }
 .article > .bi-group > .bi:first-child > p::first-letter,
 .article > .bi:first-child > div > p:first-child::first-letter {
@@ -703,6 +708,8 @@ html[data-lang="en"] .foot-contact span[lang="am"] { display: none; }
 .m-only, .phone-bar, .phone-home, .phone-end, .pb-bottom, .size-btn .s-mob { display: none; }
 @media (max-width: 640px) {
   html, html.big { font-size: 112.5%; }   /* phones are already large; no size button here */
+  .prose figure.wfig { margin: 1.75em -0.25rem; }
+  .prose figure.wfig img { max-height: none; width: 100%; }
   .d-only, .util, .topbar, .page-index .navrow, .page-index .mast-sub, .reader, .prevnext, .all-link,
   .page-index .front { display: none !important; }
   .m-only { display: block; }

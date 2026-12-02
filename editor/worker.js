@@ -16,6 +16,8 @@
  *   POST /login    {password}            -> {token, exp}
  *   GET  /pending                        -> {edits: [...saved, oldest first]}
  *   POST /save     {type: text|photo|new, ...}   -> {ok, id, photos?}
+ *   POST /photo    {data}                -> {ok, file}   a picture he dropped into a writing, filed the moment he drops it;
+ *                                                       the text then names it on a line "[[photo:<file>|<caption>]]"
  */
 const DAYS = 180;
 const MAX_PHOTO = 6 * 1024 * 1024;      // bytes, after his browser has resized it
@@ -43,6 +45,10 @@ export default {
       if (path === '/save' && req.method === 'POST') {
         if (Number(req.headers.get('Content-Length') || 0) > MAX_BODY) return json({ error: 'too big' }, 413);
         return json(await save(await req.json(), env));
+      }
+      if (path === '/photo' && req.method === 'POST') {
+        if (Number(req.headers.get('Content-Length') || 0) > MAX_BODY) return json({ error: 'too big' }, 413);
+        return json(await savePicture(await req.json(), env));
       }
       return json({ error: 'not found' }, 404);
     } catch (e) {
@@ -137,10 +143,20 @@ function photoBytes(data) {
   if (m[2].length * 0.75 > MAX_PHOTO) throw bad('photo too big');
   return { ext: m[1] === 'jpeg' ? 'jpg' : m[1], b64: m[2] };
 }
+function newId() {
+  return new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z') + '-' + Math.random().toString(36).slice(2, 7);
+}
+async function savePicture(body, env) {
+  const branch = await ensureBranch(env);
+  const p = photoBytes(body && body.data);
+  const file = `edits/photos/${newId()}-inline.${p.ext}`;
+  await put(env, branch, file, p.b64, 'Editor: photo (in a writing)');
+  return { ok: true, file };
+}
 async function save(body, env) {
   const branch = await ensureBranch(env);
   const now = new Date();
-  const id = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z') + '-' + Math.random().toString(36).slice(2, 7);
+  const id = newId();
   const rec = { id, at: now.toISOString(), type: body.type, page: str(body.page, 300) };
   const out = { ok: true, id };
   const savePhoto = async (data, label) => {

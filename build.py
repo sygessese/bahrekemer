@@ -344,6 +344,7 @@ def writing_page(i, w):
                 f'<span class="pn-title blk">{t(w2["title"]["am"], w2["title"]["en"])}</span></a>')
     body = writing_body(w)
     body = re.sub(r'<p class="cite">.*?</p>\s*', "", body, flags=re.S)  # shown in the byline instead
+    body = figures(body, p)
     return f'''<header class="page-hero article-hero">
   <div class="wrap">
     <p class="kicker">{kicker(w)}</p>
@@ -367,6 +368,21 @@ def writing_page(i, w):
   <a class="big-btn" href="{p}writings/">{t("ሁሉም ጽሑፎች", "All writings")}</a>
 </div>
 </div>'''
+
+
+def figures(body, p):
+    """A picture in a writing: <figure class="wfig" data-img="writings/<slug>-<n>"> + an optional <figcaption> with
+    <span lang="am">…</span><span lang="en">…</span>. Fills in the <img> (assets/img/<name>.jpg and -sm.jpg)."""
+    def one(m):
+        name, inner = m.group(2), m.group(3)
+        big, sm = f"assets/img/{name}.jpg", f"assets/img/{name}-sm.jpg"
+        cap = re.search(r'<span lang="en">(.*?)</span>', inner, re.S)
+        alt = esc(re.sub(r"\s+", " ", strip_tags(cap.group(1))).strip()) if cap else ""
+        sizes = [(r, jpeg_size(os.path.join(ROOT, r))) for r in (sm, big) if os.path.exists(os.path.join(ROOT, r))]
+        srcset = (f' srcset="{", ".join(f"{p}{r} {wh[0]}w" for r, wh in sizes if wh)}" sizes="(max-width: 640px) 92vw, 44rem"'
+                  if len(sizes) == 2 and all(wh for _, wh in sizes) else "")
+        return f'{m.group(1)}<img src="{p}{big}"{srcset} alt="{alt}"{img_attrs_at(big)} loading="lazy">{inner}</figure>'
+    return re.sub(r'(<figure class="wfig" data-img="([^"]+)"[^>]*>)(.*?)</figure>', one, body, flags=re.S)
 
 
 def next_button(w2, p):

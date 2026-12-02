@@ -121,7 +121,8 @@ html.editing a .ed, html.editing .ed a { pointer-events: auto; }
 .ed-flag.bad { color: #9b2c2c; background: #fbeaea; border-color: rgba(155,44,44,.4); }
 .edbar-status.saved { color: var(--ed-blue); font-weight: 600; }
 .mast-photo[hidden] { display: none; }
-@media (max-width: 640px) { .edbar-hint { display: none; } .newp .kind { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 640px) { .edbar-hint { display: none; } .newp .kind { grid-template-columns: repeat(3, 1fr); }
+  .edbar-in { flex-wrap: wrap; gap: .6rem; padding: .5rem 0; } .ed-bar-photo { padding: .45rem .7rem; font-size: .95rem; } }
 
 /* readers (GoatCounter) */
 .ed-reads { font-size: 1rem; font-weight: 600; color: #1f5f3a; background: #e8f3ec; border-radius: 999px; padding: .35rem .8rem; white-space: nowrap; }
@@ -136,3 +137,17 @@ html.editing a .ed, html.editing .ed a { pointer-events: auto; }
 .ed-am-ex b, .ed-am-grid b { color: #1d4f91; }
 .ed-am-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: .3rem .8rem; font-size: 1.05rem; margin: 0 0 1rem; max-height: 40vh; overflow: auto; }
 .ed-am-grid b { font-size: 1.3rem; margin-right: .3rem; color: #222; }
+
+/* pictures inside a writing */
+html.editing figure.ed-fig { position: relative; cursor: default; padding: .75rem; border-radius: 8px; outline-offset: 2px; }
+html.editing .newp figure.ed-fig, html.editing figure.ed-fig { border: 0; }
+figure.ed-fig img { display: block; margin: 0 auto; max-width: 100%; max-height: 26rem; width: auto; height: auto; min-height: 4rem; background: #f3f3f3; }
+figure.ed-fig .ed-flag { position: absolute; top: 1.25rem; left: 50%; transform: translateX(-50%); z-index: 2; margin: 0; }
+.ed-fig-cap { display: block; width: 100%; box-sizing: border-box; margin: .6rem 0 0; font-family: var(--serif); font-size: 1.05rem; text-align: center;
+  padding: .45rem .7rem; border: 2px dashed rgba(201,154,0,.55); border-radius: 6px; background: #fff; }
+.ed-fig-cap:focus { outline: none; border-style: solid; border-color: var(--ed-gold); background: var(--ed-gold-wash); }
+.ed-fig-x { display: block; margin: .5rem auto 0; font-family: var(--sans); font-size: .95rem; background: #fff; border: 1px solid #b33; color: #b33; border-radius: 6px; padding: .4rem .8rem; cursor: pointer; }
+.ed-dropline { margin: .6rem 0; border-top: 4px solid var(--ed-green); text-align: center; line-height: 0; pointer-events: none; }
+.ed-dropline span { display: inline-block; line-height: 1.4; transform: translateY(-50%); background: var(--ed-green); color: #fff; font-family: var(--sans); font-weight: 700; font-size: 1rem; padding: .35rem .9rem; border-radius: 999px; }
+.ed-bar-photo { padding: .55rem 1rem; font-size: 1.05rem; }
+.newp .np-text figure.ed-fig { margin: 1rem 0; border: 0; }

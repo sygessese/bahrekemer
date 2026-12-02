@@ -50,8 +50,74 @@
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
   function isVerse(b) { return b.matches('div.verse'); }
-  function textOf(b) { return isVerse(b) ? norm(b.innerText).replace(/\n\n+/g, '\n') : norm(b.innerText).replace(/\n+/g, ' '); }
-  function setText(b, t) { if (isVerse(b)) b.innerHTML = t.split('\n').map(esc).join('<br>'); else b.textContent = t; }
+  function textOf(b) {
+    if (isFig(b)) return b.dataset.gone || !b.dataset.file ? '' : figMarker(b.dataset.file, b._cap ? b._cap.value : '');
+    return isVerse(b) ? norm(b.innerText).replace(/\n\n+/g, '\n') : norm(b.innerText).replace(/\n+/g, ' ');
+  }
+  function setText(b, t) {
+    if (isFig(b)) { var f = parseFig(t); if (f) { b.dataset.file = f.file; b._img.src = figSrc(f.file); b._cap.value = f.cap; } return; }
+    if (isVerse(b)) b.innerHTML = t.split('\n').map(esc).join('<br>'); else b.textContent = t;
+  }
+
+  // ---------------------------------------------------------------- pictures inside a writing
+  // A picture travels in the text as its own line, "[[photo:<file>|<caption>]]" — <file> is edits/photos/… for one he
+  // added (uploaded the moment he drops it), or assets/img/writings/….jpg for one already on the site.
+  var FIG_RE = /^\[\[photo:([^\]|]+)(?:\|([^\]]*))?\]\]$/;
+  function isFig(b) { return !!(b && b.nodeType === 1 && b.matches('figure.wfig')); }
+  function figMarker(file, cap) { cap = norm(cap || '').replace(/[\]|\n]+/g, ' ').trim(); return '[[photo:' + file + (cap ? '|' + cap : '') + ']]'; }
+  function parseFig(t) { var m = FIG_RE.exec(t || ''); return m ? { file: m[1], cap: m[2] || '' } : null; }
+  function figSrc(file) { return /^assets\//.test(file) ? ROOT + file : src(file); }
+  function prepFig(f, onRemove) {   // the edit controls on a picture: a caption box and a remove button
+    f.contentEditable = 'false'; f.classList.add('ed-fig');
+    if (!f.dataset.file && f.dataset.img) f.dataset.file = 'assets/img/' + f.dataset.img + '.jpg';
+    var img = f.querySelector('img'); if (!img) { img = el('img'); img.alt = ''; f.prepend(img); }
+    img.removeAttribute('srcset'); img.removeAttribute('loading'); f._img = img;
+    var fc = f.querySelector('figcaption'), am = fc && (fc.querySelector('[lang="am"]') || fc);
+    var cap = el('input', 'ed-fig-cap'); cap.type = 'text'; cap.placeholder = 'ስለ ፎቶው (ካስፈለገ) — እዚህ ይጻፉ…';
+    cap.value = am ? norm(am.textContent) : ''; if (fc) fc.hidden = true;
+    cap.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+    cap.addEventListener('paste', function (e) { e.preventDefault(); document.execCommand('insertText', false, ((e.clipboardData || window.clipboardData).getData('text/plain') || '').replace(/\s+/g, ' ')); });
+    var x = el('button', 'ed-fig-x', '✕ ፎቶውን አስወግድ'); x.type = 'button';
+    x.onclick = function () { modal('ፎቶውን ላስወግደው?', '', [{ label: 'አዎ፣ አስወግድ', go: function () { onRemove(f); } }, { label: 'ተመለስ', cancel: true }]); };
+    f.appendChild(cap); f.appendChild(x); f._cap = cap;
+    return f;
+  }
+  function newFig(file) { var f = el('figure', 'wfig'); f.dataset.file = file || ''; return f; }
+  function imageFiles(list) { return [].slice.call(list || []).filter(function (f) { return /^image\//.test(f.type); }); }
+  var uploads = 0;
+  function uploadInto(f, file) {   // show it now, send it now; the figure counts only once it's on the server
+    uploads++; f.dataset.uploading = '1'; f.dataset.file = '';
+    var flag = el('p', 'ed-flag ed-ph-flag wait', 'ፎቶው እየተቀመጠ ነው…'); f.prepend(flag);
+    return readImage(file).then(function (data) {
+      f._img.src = data;
+      return call('/photo', { data: data });
+    }).then(function (j) {
+      f.dataset.file = j.file; flag.className = 'ed-flag ed-ph-flag'; flag.textContent = '✓ ፎቶው ገብቷል';
+      setTimeout(function () { flag.remove(); }, 6000);
+      return true;
+    }, function (err) {
+      f.remove();
+      if (err && err.message === 'image') toast('ይህን ፎቶ መክፈት አልተቻለም። ሌላ ፎቶ ይሞክሩ።', true); else failed(err);
+      return false;
+    }).then(function (ok) { uploads--; delete f.dataset.uploading; return ok; });
+  }
+  function pickImages() {   // the 📷 button: one or several photos from his computer
+    return new Promise(function (res) {
+      var i = el('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true;
+      i.onchange = function () { var fs = imageFiles(i.files); if (fs.length) res(fs); };
+      i.click();
+    });
+  }
+  function waitUploads() { if (!uploads) return false; toast('ፎቶው እየተቀመጠ ነው፤ ትንሽ ይጠብቁና እንደገና ይጫኑ።', true); return true; }
+  // a file dropped anywhere else would make the browser leave the page (and his unsaved typing): never let it
+  ['dragover', 'drop'].forEach(function (ev) {
+    window.addEventListener(ev, function (e) { if (e.dataTransfer && [].indexOf.call(e.dataTransfer.types || [], 'Files') >= 0) e.preventDefault(); });
+  });
+  function dropHint(e) {   // dragged from a web page, not from his computer
+    var dt = e.dataTransfer;
+    if (dt && !imageFiles(dt.files).length && [].indexOf.call(dt.types || [], 'text/uri-list') >= 0)
+      toast('ይህን ፎቶ መጀመሪያ ኮምፒውተሩ ላይ ያስቀምጡት፣ ከዚያ ወደዚህ ይጎትቱት።', true, 8000);
+  }
 
   function demoCall(path, body) {
     var all = [];
@@ -59,6 +125,7 @@
     if (path === '/pending') return Promise.resolve({ edits: all });
     var rec = JSON.parse(JSON.stringify(body)), out = { ok: true };
     rec.id = new Date().toISOString().replace(/[-:.]/g, '') + Math.random().toString(36).slice(2, 6); out.id = rec.id;
+    if (path === '/photo') return new Promise(function (res) { setTimeout(function () { res({ ok: true, file: body.data }); }, 300); });
     if (rec.type === 'photo') { rec.file = rec.photo.data; delete rec.photo; }
     if (rec.type === 'new') { rec.piece_id = body.id; rec.photos = (rec.photos || []).map(function (p) { return { role: p.role, file: p.data || p.file }; }); out.photos = rec.photos; }
     all.push(rec);
@@ -148,6 +215,14 @@
   var blocks = [], nextId = 1, fieldInputs = [];
 
   function mark(b, orig) {
+    if (isFig(b)) {
+      b.classList.add('ed');
+      b.dataset.bid = String(nextId++);
+      b.dataset.orig = orig != null ? orig : textOf(b);
+      b.addEventListener('input', function () { refresh(b); });
+      blocks.push(b);
+      return b;
+    }
     b.classList.add('ed'); b.contentEditable = 'true'; b.spellcheck = false;
     b.setAttribute('data-ph', 'ጽሑፍ ይጻፉ…');
     b.dataset.bid = String(nextId++);
@@ -171,6 +246,59 @@
       var a = t.querySelector('a');
       if (a && norm(a.innerText) === textOf(t)) return;   // a paragraph that is only a link
       mark(t);
+    });
+  }
+  // pictures inside a writing (essays and poems): the ones already there, and dropping or pasting new ones in
+  var article = KEY.indexOf('writings/') === 0 ? main.querySelector('article.article') : null;
+  function removeFig(f) {
+    if (f.dataset.isNew) f.remove(); else { f.dataset.gone = '1'; f.style.display = 'none'; }
+    refresh(f);
+  }
+  function figAfter(b) {   // a new, empty picture right after block b
+    var f = prepFig(newFig(''), removeFig);
+    b.after(f);
+    mark(f, '');
+    f.dataset.isNew = '1';
+    f.dataset.anchor = b.dataset.isNew ? b.dataset.anchor : b.dataset.bid;
+    return f;
+  }
+  function addPhotosAfter(b, files) {
+    var at = b;
+    files.forEach(function (file) {
+      var f = figAfter(at); at = f;
+      uploadInto(f, file).then(function () { refresh(f); });
+    });
+    at.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    refresh();
+  }
+  function blockAt(y) {   // the block the pointer is over (or the last one above it); before its middle → the one before
+    var list = blocks.filter(function (b) { return b.isConnected && b.offsetParent && article.contains(b); });
+    var best = null;
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i].getBoundingClientRect();
+      if (r.top > y) break;
+      best = (y < r.top + r.height / 2 && i > 0) ? list[i - 1] : list[i];
+    }
+    return best || list[0] || null;
+  }
+  var lastBlock = null, dropLine = null;
+  if (article) {
+    article.querySelectorAll('figure.wfig').forEach(function (f) { mark(prepFig(f, removeFig)); });
+    article.addEventListener('focusin', function (e) { var b = e.target.closest('.ed'); if (b) lastBlock = b; });
+    article.addEventListener('dragover', function (e) {
+      if ([].indexOf.call(e.dataTransfer.types || [], 'Files') < 0) return;
+      e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
+      var b = blockAt(e.clientY); if (!b) return;
+      if (!dropLine) dropLine = el('div', 'ed-dropline', '<span>📷 ፎቶው እዚህ ይገባል</span>');
+      if (b.nextSibling !== dropLine) b.after(dropLine);
+    });
+    article.addEventListener('dragleave', function (e) { if (dropLine && !article.contains(e.relatedTarget)) dropLine.remove(); });
+    article.addEventListener('drop', function (e) {
+      if (dropLine) dropLine.remove();
+      var files = imageFiles(e.dataTransfer.files);
+      if (!files.length) { dropHint(e); return; }
+      e.preventDefault();
+      var b = blockAt(e.clientY); if (b) addPhotosAfter(b, files);
     });
   }
 
@@ -212,6 +340,12 @@
   }
   function paste(e) {
     e.preventDefault();
+    var pics = imageFiles(e.clipboardData && e.clipboardData.files);
+    if (pics.length) {   // a photo pasted into a paragraph goes in right after it
+      if (article && article.contains(e.currentTarget)) addPhotosAfter(e.currentTarget, pics);
+      else toast('ፎቶ እዚህ ማስገባት አይቻልም።', true);
+      return;
+    }
     var t = (e.clipboardData || window.clipboardData).getData('text/plain') || '';
     if (!isVerse(e.currentTarget)) t = t.replace(/\s*\n\s*/g, ' ');
     document.execCommand('insertText', false, t);
@@ -252,6 +386,7 @@
       if (!b.isConnected || b.dataset.isNew) return;
       var cur = textOf(b), orig = b.dataset.orig, anchor = orig;
       var news = blocks.filter(function (n) { return n.isConnected && n.dataset.isNew && n.dataset.anchor === b.dataset.bid; })
+        .sort(function (x, y) { return x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1; })   // page order
         .map(textOf).filter(Boolean);
       if (cur !== orig) {
         if (!cur && news.length) { ch.push({ op: 'edit', from: orig, to: news[0] }); anchor = news.shift(); }
@@ -279,6 +414,7 @@
   }
   function save() {
     if (busy || !changedCount()) return Promise.resolve();
+    if (waitUploads()) return Promise.resolve();
     if (KEY === 'edit-new') return newSave();
     var ch = collect();
     if (!ch.length) { settle(); refresh(); return Promise.resolve(); }
@@ -404,6 +540,24 @@
   }
   var home = homeSlot();
 
+  // 📷 in the bar, on writings and the new-piece page: the same as dragging a photo in
+  var photoBtn = null, npAdd = null;
+  if (article || KEY === 'edit-new') {
+    photoBtn = el('button', 'ed-btn ed-btn-line ed-bar-photo', '📷 ፎቶ ጨምር'); photoBtn.type = 'button';
+    photoBtn.title = 'ፎቶ ወደ ጽሑፉ ውስጥ ያስገቡ። ፎቶውን ከኮምፒውተሩ ወደ ጽሑፉ መጎተትም ይቻላል።';
+    statusEl.before(photoBtn);
+    photoBtn.addEventListener('mousedown', function (e) { e.preventDefault(); });   // keep the cursor where he was typing
+    photoBtn.onclick = function () {
+      pickImages().then(function (files) {
+        if (npAdd) return npAdd(files);
+        var b = lastBlock && lastBlock.isConnected && lastBlock.style.display !== 'none' ? lastBlock
+          : blocks.filter(function (x) { return x.isConnected && x.offsetParent && article.contains(x); }).pop();
+        if (b) addPhotosAfter(b, files);
+      });
+    };
+    if (article) bar.querySelector('.edbar-hint').textContent += ' ፎቶ ለማስገባት ፎቶውን ወደ ጽሑፉ ይጎትቱት።';
+  }
+
   // ---------------------------------------------------------------- "add new" buttons and waiting pieces
   var KIND_LABEL = { essay: 'ድርሰት', poem: 'ግጥም', qene: 'ቅኔ', painting: 'ሥዕል', book: 'መጽሐፍ' };
   function addButtons() {
@@ -441,7 +595,9 @@
         else if (c.op === 'insert' && (b = findBlock(c.after))) {
           var at = b;
           c.text.forEach(function (t) {
-            var np = el(b.tagName, b.className.replace(/\b(ed|changed|pending)\b/g, '').trim()); setText(np, t);
+            var np;
+            if (parseFig(t)) { if (!article) return; np = prepFig(newFig(''), removeFig); setText(np, t); }
+            else { np = el(b.tagName, b.className.replace(/\b(ed|changed|pending)\b/g, '').trim()); setText(np, t); }
             at.after(np); mark(np, t); np.classList.add('pending'); at = np;
           });
         } else if (c.op === 'field' && c.target === KEY) {
@@ -486,13 +642,14 @@
     function qval(f) { var x = qbox.querySelector('[data-q="' + f + '"]'); return x ? norm(x.value) : ''; }
     var saved = {};
     function cur() {
-      var c = { title: norm(title.innerText).replace(/\n+/g, ' '), text: norm(text.innerText), year: norm(year.value), photos: JSON.stringify(piece.photos) };
+      var c = { title: norm(title.innerText).replace(/\n+/g, ' '), text: lines().join('\n'), year: norm(year.value), photos: JSON.stringify(piece.photos) };
       QF.forEach(function (f) { c[f] = piece.kind === 'qene' ? qval(f) : ''; });
       return c;
     }
     extraDirty = function () { var c = cur(); return Object.keys(c).some(function (k) { return c[k] !== (saved[k] || ''); }) ? 1 : 0; };
     qbox.querySelectorAll('input, textarea').forEach(function (x) { x.addEventListener('input', function () { refresh(); }); });
-    var SLOTS = { essay: [['main', 'ፎቶ (ካለ)']], poem: [['main', 'ፎቶ (ካለ)']], qene: [], painting: [['main', 'የሥዕሉ ፎቶ']], book: [['front', 'የፊት ሽፋን'], ['back', 'የጀርባ ሽፋን']] };
+    var INLINE = { essay: 1, poem: 1 };   // pictures go inside the text (drag them in, paste, or 📷)
+    var SLOTS = { essay: [], poem: [], qene: [], painting: [['main', 'የሥዕሉ ፎቶ']], book: [['front', 'የፊት ሽፋን'], ['back', 'የጀርባ ሽፋን']] };
     var TEXT_LBL = { essay: ['ጽሑፉ', 'ጽሑፉን እዚህ ይጻፉ…'], poem: ['ግጥሙ — እያንዳንዱን መስመር በ Enter ይለዩ', 'ግጥሙን እዚህ ይጻፉ…'],
                      qene: ['ቅኔው — እያንዳንዱን መስመር በ Enter ይለዩ', 'ቅኔውን እዚህ ይጻፉ…'],
                      painting: ['ስለ ሥዕሉ (ካለ)', 'ስለ ሥዕሉ የሚፈልጉትን ይጻፉ…'], book: ['ስለ መጽሐፉ (ካለ)', 'ስለ መጽሐፉ የሚፈልጉትን ይጻፉ…'] };
@@ -501,6 +658,7 @@
       box.querySelector('.np-year-row').hidden = !(piece.kind === 'painting' || piece.kind === 'book');
       textLbl.textContent = TEXT_LBL[piece.kind][0]; text.setAttribute('data-ph', TEXT_LBL[piece.kind][1]);
       qbox.hidden = piece.kind !== 'qene';
+      if (photoBtn) photoBtn.hidden = !INLINE[piece.kind];
       titleLbl.textContent = piece.kind === 'qene' ? 'የቅኔው ስም (ለምሳሌ «ጉባዔ ቃና — 3ኛ ቅኔ»)' : 'ርእስ';
       photosBox.innerHTML = '';
       SLOTS[piece.kind].forEach(function (s) {
@@ -517,21 +675,110 @@
     year.addEventListener('input', function () { refresh(); });
     title.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
     title.addEventListener('paste', paste);
-    text.addEventListener('paste', function (e) { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain') || ''); });
-    function lines() {
-      var t = norm(text.innerText);
+    text.addEventListener('paste', function (e) {
+      e.preventDefault();
+      var pics = imageFiles(e.clipboardData && e.clipboardData.files);
+      if (pics.length) return npPhotos(pics, caretLine());
+      document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain') || '');
+    });
+    function lines() {   // the text as lines; a picture is a line of its own, "[[photo:…]]"
+      var raw = [], cur = null;
+      text.childNodes.forEach(function (n) {
+        if (n.nodeType === 1 && n.classList.contains('ed-dropline')) return;
+        if (isFig(n)) { cur = null; var m = textOf(n); if (m) raw.push(m); return; }
+        if (n.nodeType === 1 && /^(DIV|P)$/.test(n.tagName)) { cur = null; raw.push(n.innerText.replace(/\n$/, '')); return; }
+        if (n.nodeType === 1 && n.tagName === 'BR') { if (cur == null) raw.push(''); cur = null; return; }
+        var s = n.nodeType === 3 ? n.textContent : (n.innerText || '');
+        if (cur == null) { raw.push(s); cur = raw.length - 1; } else raw[cur] += s;
+      });
+      var t = norm(raw.join('\n'));
       if (!t) return [];
       return piece.kind === 'poem' || piece.kind === 'qene' ? t.split('\n') : t.split(/\n+/).filter(Boolean);
     }
+    function npRemoveFig(f) { f.remove(); refresh(); changed(); }
+    function npFig(t) { var f = prepFig(newFig(''), npRemoveFig); if (t) setText(f, t); return f; }
+    function tidyText() {   // loose text at the top level → its own line, so a picture can sit between lines
+      var loose = [];
+      text.childNodes.forEach(function (n) { if (n.nodeType === 3 || (n.nodeType === 1 && !/^(DIV|P|FIGURE)$/.test(n.tagName))) loose.push(n); });
+      if (!loose.length) return;
+      var d = el('div'); loose[0].before(d); loose.forEach(function (n) { if (n.tagName === 'BR') n.remove(); else d.appendChild(n); });
+      if (!d.childNodes.length) d.innerHTML = '<br>';
+    }
+    function lineAt(y) {   // the line the pointer is over → put the picture after it (before it, if above its middle)
+      tidyText();
+      var kids = [].slice.call(text.children).filter(function (k) { return !k.classList.contains('ed-dropline'); }), best = null, before = false;
+      for (var i = 0; i < kids.length; i++) {
+        var r = kids[i].getBoundingClientRect();
+        if (r.top > y) break;
+        best = kids[i]; before = y < r.top + r.height / 2;
+      }
+      if (!best && kids.length) { best = kids[0]; before = true; }
+      return { node: best, before: before };
+    }
+    function caretLine() {
+      tidyText();
+      var s = getSelection(), n = s.rangeCount ? s.getRangeAt(0).startContainer : null;
+      while (n && n.parentNode !== text) n = n.parentNode;
+      return { node: n && n !== text ? n : text.lastElementChild, before: false };
+    }
+    function npPhotos(files, at) {
+      if (!INLINE[piece.kind]) {   // a painting or a book: fill the photo box instead
+        var slot = (SLOTS[piece.kind] || []).filter(function (s) { return !piece.photos[s[0]]; })[0] || (SLOTS[piece.kind] || [])[0];
+        if (!slot) { toast('ፎቶ እዚህ ማስገባት አይቻልም።', true); return; }
+        readImage(files[0]).then(function (data) { piece.photos[slot[0]] = { data: data }; drawKind(); changed(); });
+        return;
+      }
+      var prev = null;
+      files.forEach(function (file) {
+        var f = npFig('');
+        if (prev) prev.after(f);
+        else if (!at || !at.node) text.appendChild(f);
+        else if (at.before) at.node.before(f); else at.node.after(f);
+        prev = f;
+        uploadInto(f, file).then(function () { refresh(); changed(); });
+      });
+      if (!prev.nextElementSibling) prev.after(el('div', '', '<br>'));       // room to keep typing below…
+      var first = text.querySelector('figure.wfig');
+      if (first === text.firstElementChild) first.before(el('div', '', '<br>'));   // …and above
+      prev.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      refresh();
+    }
+    npAdd = function (files) { npPhotos(files, caretLine()); };
+    var npLine = null;
+    text.addEventListener('dragover', function (e) {
+      if ([].indexOf.call(e.dataTransfer.types || [], 'Files') < 0) return;
+      e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
+      if (!INLINE[piece.kind]) return;
+      var at = lineAt(e.clientY);
+      if (!npLine) { npLine = el('div', 'ed-dropline', '<span>📷 ፎቶው እዚህ ይገባል</span>'); npLine.contentEditable = 'false'; }
+      if (!at.node) text.appendChild(npLine); else if (at.before) at.node.before(npLine); else at.node.after(npLine);
+    });
+    text.addEventListener('dragleave', function (e) { if (npLine && !text.contains(e.relatedTarget)) npLine.remove(); });
+    text.addEventListener('drop', function (e) {
+      if (npLine) npLine.remove();
+      var files = imageFiles(e.dataTransfer.files);
+      if (!files.length) { dropHint(e); return; }
+      e.preventDefault();
+      npPhotos(files, lineAt(e.clientY));
+    });
     // ---- keeping his work safe: a copy in this browser on every keystroke, and an automatic save a few seconds after he stops
     var DRAFT_KEY = 'bk-ed-draft-' + piece.id, touched = false, loaded = false, autoTimer = null;
     function fill(v) {
       piece.kind = v.kind || piece.kind;
       title.textContent = v.title || '';
-      text.innerHTML = (v.text || []).map(function (l) { return '<div>' + (l ? esc(l) : '<br>') + '</div>'; }).join('');
+      var ls = (v.text || []).slice();
+      (v.photos || []).forEach(function (p) {   // a photo from the old single "ፎቶ" box of an essay or poem: now the first picture
+        if (INLINE[piece.kind] && p.role === 'main' && ls.indexOf(figMarker(p.file)) < 0 && !ls.some(function (l) { var f = parseFig(l); return f && f.file === p.file; })) ls.unshift(figMarker(p.file));
+        else piece.photos[p.role] = { file: p.file };
+      });
+      text.innerHTML = '';
+      ls.forEach(function (l) {
+        if (parseFig(l)) text.appendChild(npFig(l));
+        else text.appendChild(el('div', '', l ? esc(l) : '<br>'));
+      });
+      if (text.lastElementChild && isFig(text.lastElementChild)) text.appendChild(el('div', '', '<br>'));
       year.value = v.year || '';
       QF.forEach(function (f) { var x = qbox.querySelector('[data-q="' + f + '"]'); if (x) x.value = v[f] || ''; });
-      (v.photos || []).forEach(function (p) { piece.photos[p.role] = { file: p.file }; });
     }
     function asSaved(v) {   // what cur() would read once v is on the page
       var c = { title: norm(v.title || ''), text: norm((v.text || []).join('\n')), year: norm(v.year || ''), photos: '' };
@@ -550,7 +797,7 @@
       clearTimeout(autoTimer);
       autoTimer = setTimeout(autoSave, 8000);
     }
-    function autoSave() { if (loaded && !busy && extraDirty() && cur().title) newSave(true); }
+    function autoSave() { if (loaded && !busy && extraDirty() && cur().title) { if (uploads) { autoTimer = setTimeout(autoSave, 3000); return; } newSave(true); } }
     [title, text, year].forEach(function (x) { x.addEventListener('input', changed); });
     qbox.querySelectorAll('input, textarea').forEach(function (x) { x.addEventListener('input', changed); });
     document.addEventListener('visibilitychange', function () {   // he switches away or closes the tab: save now
@@ -582,6 +829,7 @@
     newSave = function (quiet) {
       var c = cur();
       if (!c.title) { toast('እባክዎ ርእስ ይጻፉ።', true); title.focus(); return Promise.resolve(); }
+      if (uploads) { if (!quiet) waitUploads(); return Promise.resolve(); }
       if (!loaded) return pending.then(function () { return newSave(quiet); });
       clearTimeout(autoTimer);
       busy = true; saveBtn.textContent = 'በማስቀመጥ ላይ…'; refresh();
@@ -600,7 +848,7 @@
         }, failed)
         .then(function () { busy = false; saveBtn.textContent = 'አስቀምጥ'; refresh(); });
     };
-    bar.querySelector('.edbar-hint').textContent = 'ዓይነቱን ይምረጡ፤ ርእሱንና ጽሑፉን ይጻፉ። በሚጽፉበት ጊዜ በራሱ ይቀመጣል፤ ሲጨርሱ «አስቀምጥ»ን ይጫኑ።';
+    bar.querySelector('.edbar-hint').textContent = 'ዓይነቱን ይምረጡ፤ ርእሱንና ጽሑፉን ይጻፉ። ፎቶ ለማስገባት ወደ ጽሑፉ ይጎትቱት። በሚጽፉበት ጊዜ በራሱ ይቀመጣል።';
   }
 
   // ---------------------------------------------------------------- typing Amharic the Power Ge'ez way

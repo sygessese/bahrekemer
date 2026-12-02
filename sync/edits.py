@@ -6,6 +6,8 @@
   python3 sync/edits.py where "TEXT"        the files and lines where an Amharic text appears
   python3 sync/edits.py photo REF FILE OUT  copy a saved photo to assets/img/OUT.jpg (≤1600px) and OUT-sm.jpg (≤520px)
                                             e.g. photo origin/dad-edits edits/photos/…-front.jpg books/sewasewe-kemer
+  python3 sync/edits.py figure REF FILE SLUG  a picture he put inside a writing: copies it to the next free
+                                            assets/img/writings/SLUG-<n> and prints that name (for data-img="…")
 
 Each saved edit is a JSON file edits/<id>.json (see assets/edit/edit.js and editor/worker.js):
   {type: "text",  key, page, changes: [{op: edit|insert|delete|field, …}]}   — apply the changes in order
@@ -13,6 +15,8 @@ Each saved edit is a JSON file edits/<id>.json (see assets/edit/edit.js and edit
   {type: "new",   piece_id, kind: essay|poem|qene|painting|book, title, text: [...], year, photos: [{role, file}]}
                   (a qene also: author, meaning, sem, werq, calc)
                   — a piece can be saved several times: only the LAST file per piece_id counts.
+A picture inside a writing is a line (or a change's from/to/after/text) of its own: "[[photo:FILE|caption]]" — FILE is
+edits/photos/… (new, on dad-edits) or assets/img/writings/….jpg (already on the site); the caption may be missing.
 """
 import glob, html, io, json, os, re, subprocess, sys
 
@@ -34,8 +38,22 @@ def plain(s):
     return norm(re.sub(r"<[^>]+>", " ", s.replace("<br>", "\n")))
 
 
+FIG = re.compile(r"^\[\[photo:([^\]|]+)(?:\|([^\]]*))?\]\]$")
+
+
 def where(text):
     """[(file, line)] — matched on the first few words, ignoring markup and spacing."""
+    fig = FIG.match(text.strip())
+    if fig:   # a picture: find its <figure data-img="…">
+        m = re.match(r"assets/img/(.+)\.jpg$", fig.group(1))
+        if not m:
+            return []
+        hits = []
+        for f in sorted(glob.glob(os.path.join(ROOT, "content/writings/*.html"))):
+            for n, line in enumerate(open(f, encoding="utf-8"), 1):
+                if f'data-img="{m.group(1)}"' in line:
+                    hits.append({"file": os.path.relpath(f, ROOT), "line": n, "exact": True})
+        return hits
     first = norm(text.split("\n")[0])
     probe = " ".join(first.split()[:6]) or first
     hits = []
@@ -91,6 +109,14 @@ def photo(ref, file, out):
         print(f"assets/img/{out}{suffix}.jpg", im.size)
 
 
+def figure(ref, file, slug):
+    n = 1
+    while os.path.exists(os.path.join(ROOT, "assets", "img", "writings", f"{slug}-{n}.jpg")):
+        n += 1
+    photo(ref, file, f"writings/{slug}-{n}")
+    print(f"writings/{slug}-{n}")
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "list"
     if cmd == "list":
@@ -99,5 +125,7 @@ if __name__ == "__main__":
         print(json.dumps(where(sys.argv[2]), ensure_ascii=False, indent=1))
     elif cmd == "photo":
         photo(sys.argv[2], sys.argv[3], sys.argv[4])
+    elif cmd == "figure":
+        figure(sys.argv[2], sys.argv[3], sys.argv[4])
     else:
         raise SystemExit(__doc__)

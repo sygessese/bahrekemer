@@ -6,6 +6,7 @@ Yitbarek edits the site's Amharic himself, on the real pages:
 - **Every page** then opens in edit mode: a green bar on top, his text outlined, click and type, «አስቀምጥ» (Save).
   Book and painting pages also get a photo button and a "details" box (year, pages, printer, price, sold out, medium).
   The home page, Writings, Poetry, Books and Paintings get «＋ አዲስ …» buttons for a new essay, poem, book or painting.
+- **Pictures in a writing:** on any essay or poem (and on the new-piece page) he can drag photos from his computer into the text — one or several — or paste one, or use «📷 ፎቶ ጨምር» in the bar. A green line shows where it will go. Each photo is sent the moment it's dropped (`/photo` on the worker, into `edits/photos/`); under it is a caption box and «✕ ፎቶውን አስወግድ». In the saved text a picture is a line of its own, `[[photo:<file>|<caption>]]`; the nightly sync places it (sync/PROCEDURE.md → Pictures).
 - What he saved but isn't live yet shows in **blue**, so he can see it's kept.
 - **Typing Amharic the Power Ge'ez way:** the blue «ፊ» button in the bar (on by default; «A» when off) makes the ordinary keyboard type Amharic with the same keys as Power Ge'ez (Phonetic), which he knows by heart — a letter alone is the 1st form (`l` ለ), then `u i a y e o` (`le` ል, `ly` ሌ), `W` for ሏ (`qWo` ቈ); capitals and `x X Y` are other letters (`H` ሐ, `S` ሸ, `T` ጠ, `x` አ, `X` ዐ, `Y` የ, `J` ሠ, `L` ኀ, `F` ጸ, `V` ፀ); with Caps Lock `h s t T H` give ኀ ሠ ጸ ፀ ኸ. Keys follow SIL's Keyman "Ethiopic Power-G" keyboard; punctuation follows his own texts: `:` is ፡ every time (his full stop is ፡፡), `.` stays a dot, `,` ፣, `;` ፤, `<<` «, `1*` ፩. The «?» next to it shows the whole table.
 - On the new-piece page (/edit/new/) his work also **saves itself** a few seconds after he stops typing (and when he switches away), and a copy is kept in his browser on every keystroke, so a reload or a closed tab loses nothing. A piece he saved before can't be typed into until it has loaded.
@@ -61,6 +62,7 @@ In edit mode every page shows how many people have read it (a green 👁 badge i
 Counting starts from that day; earlier numbers (e.g. from GoDaddy) don't carry over.
 
 ## Changing things later
+- **After changing `editor/worker.js`**: deploy it again (Cloudflare → the worker → Edit code → paste it → Deploy, or `cd editor && npx wrangler deploy`). Secrets and settings stay.
 - **New password**: change the `EDIT_PASSWORD` secret. Computers already signed in stay signed in.
 - **Sign every computer out**: change `SESSION_SECRET`.
 - **Token expired** (saves fail with a GitHub error): make a new token (step 1) and replace `GITHUB_TOKEN`.

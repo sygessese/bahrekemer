@@ -1,5 +1,13 @@
 [
   {
+    "slug": "wazema",
+    "kind": "essay",
+    "title": {
+      "am": "ዋዜማ",
+      "en": "<i>Wazema</i>"
+    }
+  },
+  {
     "slug": "hidar-zion",
     "kind": "essay",
     "title": {

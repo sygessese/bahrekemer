@@ -1,5 +1,13 @@
 [
   {
+    "slug": "historical-tigrinya-wazema-qene",
+    "kind": "essay",
+    "title": {
+      "am": "ታሪካዊ ትግርኛ ዋዜማ ቅኔ፡",
+      "en": "A Historical Tigrinya <i>Wazema</i> Qene"
+    }
+  },
+  {
     "slug": "wazema",
     "kind": "essay",
     "title": {
@@ -11,8 +19,8 @@
     "slug": "hidar-zion",
     "kind": "essay",
     "title": {
-      "am": "ኅዳር ጽዮን ማን ይከበራል",
-      "en": "Who Is Honoured on Hidar Zion"
+      "am": "ኅዳር ጽዮን ለምን ይከበራል",
+      "en": "Why Hidar Zion Is Celebrated"
     }
   },
   {

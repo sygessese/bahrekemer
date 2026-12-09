@@ -260,11 +260,19 @@
   {
     "slug": "virgin-mary-archangels",
     "title": {
-      "am": "[ርእስ]",
+      "am": "ቅድስት ማርያም",
       "en": "The Virgin Mary and Son Christ with the Archangels Michael and Gabriel"
     },
-    "year": "",
-    "alt": "The Virgin Mary and Christ with the Archangels Michael and Gabriel"
+    "year": "1965",
+    "alt": "The Virgin Mary and Christ with the Archangels Michael and Gabriel",
+    "medium": {
+      "am": "2.20 በ1.80 የዘይት ቀለም፡ በጨርቅ ላይ",
+      "en": "oil on canvas, 2.20 × 1.80 m"
+    },
+    "about": {
+      "am": "ለአቡነ ዯሐንስ {አባ ገብረ መስቀል} ስጠታ ተበርክቶ መቀሌ ሚካኤል ቤተ ክርስቲያን ከሻቴ ብርሃን ውስጥ ትገኛለች፡፡",
+      "en": "It was given as a gift to Abune Yohannes {Aba Gebre Meskel}, and is kept at the church of Mekelle Michael, in the Kashate Birhan."
+    }
   },
   {
     "slug": "woman-to-market",
